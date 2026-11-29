@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Daily Tracker</title>
+  <meta name="theme-color" content="#0f0f0f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tracker">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="config.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f0f0f; --card: #161616; --line: #232323; --text: #e5e5e5; --muted: #777; --dim: #444;
+      --accent: #6366f1; --good: #22c55e; --warn: #f59e0b; --bad: #ef4444; --protein: #38bdf8;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      padding: max(20px, env(safe-area-inset-top)) 16px 90px;
+    }
+    .container { max-width: 640px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; }
+    h1 { font-size: 1.35rem; font-weight: 600; color: #fff; }
+    h2 { font-size: 0.95rem; font-weight: 600; color: #fff; margin-bottom: 12px; }
+    a { color: #8b8df5; text-decoration: none; font-size: 0.85rem; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    input, textarea, select {
+      width: 100%; background: var(--bg); border: 1px solid #2a2a2a; border-radius: 9px; color: var(--text);
+      font-size: 16px; padding: 11px 12px; font-family: inherit; outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    input::placeholder, textarea::placeholder { color: var(--dim); }
+    textarea { min-height: 70px; resize: vertical; }
+    button {
+      background: var(--accent); color: #fff; border: none; border-radius: 9px; padding: 11px 16px;
+      font-size: 0.9rem; font-weight: 500; cursor: pointer; font-family: inherit;
+    }
+    button:disabled { opacity: 0.4; cursor: default; }
+    button.ghost { background: transparent; border: 1px solid #2a2a2a; color: #aaa; }
+    button.small { padding: 6px 10px; font-size: 0.8rem; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { min-width: 0; }
+    .row > input { flex: 1; }
+    .row > button { flex-shrink: 0; }
+    .grow { flex: 1; }
+    .hint { font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+    .msg { font-size: 0.82rem; min-height: 18px; margin-top: 8px; }
+    .msg.ok { color: var(--good); } .msg.err { color: var(--bad); }
+
+    /* day switcher */
+    .daybar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .daybar button { background: var(--card); border: 1px solid var(--line); color: #ccc; width: 42px; padding: 9px 0; }
+    .daylabel { font-weight: 600; font-size: 1rem; text-align: center; }
+    .daylabel small { display: block; font-weight: 400; color: var(--muted); font-size: 0.75rem; }
+
+    /* bottom tabs */
+    nav {
+      position: fixed; left: 0; right: 0; bottom: 0; background: #121212ee; backdrop-filter: blur(10px);
+      border-top: 1px solid var(--line); display: flex; justify-content: center;
+      padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+    }
+    nav .inner { display: flex; width: 100%; max-width: 640px; }
+    nav button {
+      flex: 1; background: none; color: var(--muted); font-size: 0.72rem; padding: 6px 0;
+      display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 8px;
+    }
+    nav button span { font-size: 1.25rem; }
+    nav button.on { color: #fff; background: #1c1c1c; }
+    .view { display: none; } .view.on { display: block; }
+
+    /* progress */
+    .big { font-size: 2rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+    .big small { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+    .bar { height: 10px; background: #222; border-radius: 99px; overflow: hidden; margin: 8px 0 4px; }
+    .bar > div { height: 100%; background: var(--accent); border-radius: 99px; transition: width .3s; }
+    .bar.protein > div { background: var(--protein); }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+    .stat .k { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .stat .v { font-size: 1.3rem; font-weight: 600; color: #fff; margin-top: 2px; }
+
+    /* chips */
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chip {
+      background: #1c1c1c; border: 1px solid #2a2a2a; color: #ddd; border-radius: 99px;
+      padding: 8px 12px; font-size: 0.82rem; display: inline-flex; gap: 6px; align-items: center;
+    }
+    .chip b { color: var(--muted); font-weight: 400; }
+    .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .chip .x { color: var(--bad); font-weight: 700; }
+
+    /* list */
+    .list { list-style: none; }
+    .list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1e1e1e; font-size: 0.9rem; }
+    .list li:last-child { border-bottom: none; }
+    .list .meta { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
+    .list .del { background: none; color: #555; padding: 4px 8px; font-size: 1.1rem; }
+    .empty { color: var(--dim); font-size: 0.85rem; padding: 6px 0; }
+
+    /* anxiety scale */
+    .scale { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+    .scale button { padding: 12px 0; background: #1c1c1c; border: 1px solid #2a2a2a; color: #ccc; font-weight: 600; }
+    .scale button.on { color: #fff; border-color: transparent; }
+    .scale-labels { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); margin-top: 5px; }
+    .support { background: #17140b; border: 1px solid #3a3115; border-radius: 12px; padding: 14px; font-size: 0.88rem; line-height: 1.6; color: #f1d58a; display: none; margin-top: 12px; }
+
+    svg { display: block; width: 100%; height: auto; }
+    .seg { display: flex; gap: 6px; margin-bottom: 10px; }
+    #authView { max-width: 380px; margin: 40px auto; }
+    #authView input { margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>📊 Daily Tracker</h1>
+    <a href="./">🧠 Brain</a>
+  </header>
+
+  <div id="authView" class="card" style="display:none">
+    <h2>Sign in</h2>
+    <p class="hint" style="margin-bottom:12px">Same account as your Open Brain.</p>
+    <input id="email" type="email" placeholder="Email" autocomplete="email">
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="signInBtn" style="width:100%">Sign in</button>
+    <div id="authMsg" class="msg"></div>
+  </div>
+
+  <div id="appView" style="display:none">
+    <div class="daybar">
+      <button id="prevDay" aria-label="Previous day">‹</button>
+      <div class="daylabel" id="dayLabel"></div>
+      <button id="nextDay" aria-label="Next day">›</button>
+    </div>
+
+    <!-- TODAY -->
+    <section class="view on" id="v-today">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div class="hint">Calories</div>
+          <div class="hint" id="calLeft"></div>
+        </div>
+        <div class="big" id="calTotal">0 <small>/ 2500</small></div>
+        <div class="bar"><div id="calBar" style="width:0"></div></div>
+        <div class="row" style="justify-content:space-between;margin-top:10px">
+          <div class="hint">Protein</div><div class="hint" id="proText">0 / 130 g</div>
+        </div>
+        <div class="bar protein"><div id="proBar" style="width:0"></div></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="k">Weight</div><div class="v" id="tWeight">not logged</div></div>
+        <div class="stat"><div class="k">Anxiety</div><div class="v" id="tAnx">no check-in</div></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h2>Quick add food</h2>
+        <div class="chips" id="todayChips"></div>
+        <p class="hint" id="todayChipsHint" style="margin-top:8px"></p>
+      </div>
+      <div class="card">
+        <h2>Weigh in</h2>
+        <div class="row">
+          <input id="tWeightIn" class="grow" type="number" inputmode="decimal" step="0.1" placeholder="lbs, e.g. 127.4">
+          <button id="tWeightBtn">Save</button>
+        </div>
+        <div id="tWeightMsg" class="msg"></div>
+      </div>
+    </section>
+
+    <!-- FOOD -->
+    <section class="view" id="v-food">
+      <div class="card">
+        <h2>Add food</h2>
+        <input id="fName" type="text" placeholder="What did you eat?" autocomplete="off" style="margin-bottom:8px">
+        <div class="row">
+          <input id="fCal" type="number" inputmode="numeric" placeholder="Calories">
+          <input id="fPro" type="number" inputmode="numeric" placeholder="Protein g">
+          <button id="fAdd">Add</button>
+        </div>
+        <div id="fMsg" class="msg"></div>
+        <div class="row" style="justify-content:space-between;margin:4px 0 8px">
+          <div class="hint">Your foods, tap to add again</div>
+          <button class="ghost small" id="manageBtn">Edit</button>
+        </div>
+        <div class="chips" id="foodChips"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:4px">
+          <h2 style="margin:0">Eaten</h2><div class="hint" id="foodSum"></div>
+        </div>
+        <ul class="list" id="foodList"></ul>
+      </div>
+      <div class="card">
+        <h2>Last 14 days</h2>
+        <div id="calChart"></div>
+      </div>
+      <div class="card">
+        <h2>Goals</h2>
+        <div class="row">
+          <label class="grow hint">Calories<input id="gCal" type="number" inputmode="numeric"></label>
+          <label class="grow hint">Protein g<input id="gPro" type="number" inputmode="numeric"></label>
+          <button id="gSave" style="align-self:flex-end">Save</button>
+        </div>
+        <div id="gMsg" class="msg"></div>
+      </div>
+    </section>
+
+    <!-- ANXIETY -->
+    <section class="view" id="v-anx">
+      <div class="card">
+        <h2>How anxious do you feel right now?</h2>
+        <div class="scale" id="scale"></div>
+        <div class="scale-labels"><span>1 calm</span><span>10 overwhelmed</span></div>
+        <div class="hint" style="margin:14px 0 8px">What is it about? (optional)</div>
+        <div class="chips" id="tagChips"></div>
+        <textarea id="aNote" placeholder="Anything on your mind (optional)" style="margin-top:12px"></textarea>
+        <button id="aSave" style="width:100%;margin-top:10px" disabled>Save check-in</button>
+        <div id="aMsg" class="msg"></div>
+        <div class="support" id="support">
+          That is a heavy one. You do not have to carry it alone today. Text Jack, call Mom, or talk to Tyler.
+          GCU Counseling Services is free for students. If you ever feel unsafe, call or text <b>988</b> any time.
+          <br><br>"Cast all your anxiety on him because he cares for you." 1 Peter 5:7
+        </div>
+      </div>
+      <div class="card">
+        <h2>Check-ins</h2>
+        <ul class="list" id="anxList"></ul>
+      </div>
+      <div class="card">
+        <h2>Last 30 days (daily average)</h2>
+        <div id="anxChart"></div>
+      </div>
+    </section>
+
+    <!-- WEIGHT -->
+    <section class="view" id="v-weight">
+      <div class="card">
+        <h2>Weigh in</h2>
+        <div class="row">
+          <input id="wIn" class="grow" type="number" inputmode="decimal" step="0.1" placeholder="lbs, e.g. 127.4">
+          <button id="wBtn">Save</button>
+        </div>
+        <p class="hint" style="margin-top:8px">Same time every morning: after the bathroom, before you eat. One entry per day, saving again replaces it. Texting the bot your weight lands here too.</p>
+        <div id="wMsg" class="msg"></div>
+      </div>
+      <div class="card">
+        <div class="seg" id="wRange">
+          <button class="chip on" data-d="30">30 days</button>
+          <button class="chip" data-d="90">90 days</button>
+          <button class="chip" data-d="3650">All</button>
+        </div>
+        <div id="wChart"></div>
+        <p class="hint" id="wLegend" style="margin-top:6px"></p>
+      </div>
+      <div class="card">
+        <h2>Entries</h2>
+        <ul class="list" id="wList"></ul>
+      </div>
+    </section>
+  </div>
+</div>
+
+<nav id="nav" style="display:none"><div class="inner">
+  <button data-v="today" class="on"><span>🏠</span>Today</button>
+  <button data-v="food"><span>🍽️</span>Food</button>
+  <button data-v="anx"><span>🫁</span>Anxiety</button>
+  <button data-v="weight"><span>⚖️</span>Weight</button>
+</div></nav>
+
+<script>
+const $ = id => document.getElementById(id)
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+let user = null
+let settings = { calorie_goal: 2500, protein_goal: 130 }
+let foods = [], saved = [], anx = [], weights = []
+let manage = false, level = 0, tags = new Set(), wDays = 30
+
+// ---------- dates (Arizona: UTC-7, no daylight saving) ----------
+const azToday = () => new Date(Date.now() - 7 * 3600e3).toISOString().slice(0, 10)
+const shift = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
+let day = azToday()
+function dayName(d) {
+  const t = azToday()
+  if (d === t) return 'Today'
+  if (d === shift(t, -1)) return 'Yesterday'
+  return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
+}
+const pretty = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const timeAz = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Phoenix' })
+
+// ---------- tiny helpers ----------
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'onclick') e.onclick = v
+    else if (k === 'class') e.className = v
+    else e.setAttribute(k, v)
+  }
+  for (const k of kids) if (k != null) e.append(k)
+  return e
+}
+function msg(id, text, ok = true) {
+  const m = $(id); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err')
+  if (ok) setTimeout(() => { if (m.textContent === text) m.textContent = '' }, 2500)
+}
+function fail(id, error) { msg(id, error.message || String(error), false); console.error(error) }
+
+// ---------- auth ----------
+async function init() {
+  db.auth.onAuthStateChange((_e, s) => render(s))
+  const { data } = await db.auth.getSession()
+  render(data.session)
+}
+function render(session) {
+  const was = user
+  user = session ? session.user : null
+  $('authView').style.display = user ? 'none' : 'block'
+  $('appView').style.display = user ? 'block' : 'none'
+  $('nav').style.display = user ? 'flex' : 'none'
+  if (user && !was) loadAll()
+}
+$('signInBtn').onclick = async () => {
+  const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value })
+  if (error) fail('authMsg', error)
+}
+$('password').addEventListener('keydown', e => { if (e.key === 'Enter') $('signInBtn').click() })
+
+// ---------- loading ----------
+async function loadAll() {
+  await Promise.all([loadSettings(), loadSaved(), loadWeights()])
+  await loadDay()
+}
+async function loadSettings() {
+  const { data } = await db.from('user_settings').select('calorie_goal, protein_goal').maybeSingle()
+  if (data) settings = data
+  else await db.from('user_settings').insert({ user_id: user.id })
+  $('gCal').value = settings.calorie_goal; $('gPro').value = settings.protein_goal
+}
+async function loadSaved() {
+  const { data } = await db.from('saved_foods').select('*').order('uses', { ascending: false }).order('name').limit(40)
+  saved = data || []
+  drawChips()
+}
+async function loadWeights() {
+  const { data } = await db.from('weigh_ins').select('day, lbs').order('day')
+  weights = (data || []).map(w => ({ day: w.day, lbs: Number(w.lbs) }))
+  drawWeight()
+}
+async function loadDay() {
+  $('dayLabel').replaceChildren(dayName(day), el('small', {}, pretty(day)))
+  $('nextDay').disabled = day >= azToday()
+  const [f, a] = await Promise.all([
+    db.from('food_logs').select('*').eq('day', day).order('created_at'),
+    db.from('anxiety_logs').select('*').eq('day', day).order('created_at'),
+  ])
+  foods = f.data || []; anx = a.data || []
+  drawFood(); drawAnx(); drawToday()
+  drawCalChart(); drawAnxChart()
+}
+$('prevDay').onclick = () => { day = shift(day, -1); loadDay() }
+$('nextDay').onclick = () => { if (day < azToday()) { day = shift(day, 1); loadDay() } }
+
+// ---------- tabs ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b))
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.v))
+  scrollTo(0, 0)
+})
+
+// ---------- today ----------
+function drawToday() {
+  const cal = foods.reduce((s, f) => s + f.calories, 0)
+  const pro = foods.reduce((s, f) => s + (f.protein || 0), 0)
+  const g = settings.calorie_goal, pg = settings.protein_goal
+  $('calTotal').replaceChildren(cal.toLocaleString() + ' ', el('small', {}, '/ ' + g.toLocaleString()))
+  $('calBar').style.width = Math.min(100, cal / g * 100) + '%'
+  $('calBar').style.background = cal >= g ? 'var(--good)' : 'var(--accent)'
+  $('calLeft').textContent = cal >= g ? 'Goal hit ✓' : (g - cal).toLocaleString() + ' to go'
+  $('proText').textContent = pro + ' / ' + pg + ' g'
+  $('proBar').style.width = Math.min(100, pro / pg * 100) + '%'
+  const w = weights.find(x => x.day === day)
+  $('tWeight').textContent = w ? w.lbs.toFixed(1) + ' lbs' : 'not logged'
+  const last = anx[anx.length - 1]
+  $('tAnx').textContent = last ? last.level + ' / 10' : 'no check-in'
+  $('foodSum').textContent = cal.toLocaleString() + ' cal, ' + pro + ' g protein'
+}
+
+// ---------- food ----------
+function drawChips() {
+  for (const [boxId, limit] of [['foodChips', 40], ['todayChips', 10]]) {
+    const box = $(boxId); box.replaceChildren()
+    const list = saved.slice(0, limit)
+    for (const s of list) {
+      const c = el('button', { class: 'chip' }, s.name, el('b', {}, String(s.calories)))
+      if (manage && boxId === 'foodChips') {
+        c.append(el('span', { class: 'x' }, '×'))
+        c.onclick = () => removeSaved(s)
+      } else c.onclick = () => addFood(s.name, s.calories, s.protein, boxId === 'todayChips' ? 'todayChipsHint' : 'fMsg')
+      box.append(c)
+    }
+    if (!list.length) box.append(el('div', { class: 'empty' }, 'Foods you add show up here so next time it is one tap.'))
+  }
+  $('todayChipsHint').textContent = saved.length ? '' : ''
+}
+$('manageBtn').onclick = () => { manage = !manage; $('manageBtn').textContent = manage ? 'Done' : 'Edit'; drawChips() }
+
+// Pick a saved food by typing: fill calories and protein automatically.
+$('fName').addEventListener('input', () => {
+  const s = saved.find(x => x.name.toLowerCase() === $('fName').value.trim().toLowerCase())
+  if (s) { $('fCal').value = s.calories; $('fPro').value = s.protein ?? '' }
+})
+$('fAdd').onclick = () => {
+  const name = $('fName').value.trim(), cal = parseInt($('fCal').value, 10)
+  const pro = $('fPro').value === '' ? null : parseInt($('fPro').value, 10)
+  if (!name || !(cal >= 0)) return msg('fMsg', 'Add a name and calories.', false)
+  addFood(name, cal, pro, 'fMsg').then(ok => { if (ok) { $('fName').value = $('fCal').value = $('fPro').value = ''; $('fName').focus() } })
+}
+$('fPro').addEventListener('keydown', e => { if (e.key === 'Enter') $('fAdd').click() })
+$('fCal').addEventListener('keydown', e => { if (e.key === 'Enter') $('fAdd').click() })
+
+async function addFood(name, calories, protein, msgId) {
+  const { error } = await db.from('food_logs').insert({ user_id: user.id, day, name, calories, protein })
+  if (error) { fail(msgId, error); return false }
+  // Remember it as a one-tap food, bumping its use count.
+  const s = saved.find(x => x.name.toLowerCase() === name.toLowerCase())
+  if (s) await db.from('saved_foods').update({ uses: s.uses + 1, calories, protein }).eq('id', s.id)
+  else await db.from('saved_foods').insert({ user_id: user.id, name, calories, protein, uses: 1 })
+  msg(msgId, '✓ ' + name + ' added')
+  await Promise.all([loadSaved(), loadDay()])
+  return true
+}
+async function removeSaved(s) {
+  if (!confirm('Remove "' + s.name + '" from your quick foods? (Your past logs stay.)')) return
+  await db.from('saved_foods').delete().eq('id', s.id)
+  loadSaved()
+}
+function drawFood() {
+  const ul = $('foodList'); ul.replaceChildren()
+  if (!foods.length) ul.append(el('li', { class: 'empty' }, 'Nothing logged for this day yet.'))
+  for (const f of foods) {
+    ul.append(el('li', {},
+      el('span', { class: 'grow' }, f.name),
+      el('span', { class: 'meta' }, f.calories + ' cal' + (f.protein != null ? ', ' + f.protein + 'g' : '')),
+      el('button', { class: 'del', 'aria-label': 'Delete', onclick: async () => {
+        await db.from('food_logs').delete().eq('id', f.id); loadDay()
+      } }, '×')))
+  }
+}
+$('gSave').onclick = async () => {
+  const c = parseInt($('gCal').value, 10), p = parseInt($('gPro').value, 10)
+  if (!(c > 0) || !(p >= 0)) return msg('gMsg', 'Enter numbers for both goals.', false)
+  const { error } = await db.from('user_settings').upsert({ user_id: user.id, calorie_goal: c, protein_goal: p, updated_at: new Date().toISOString() })
+  if (error) return fail('gMsg', error)
+  settings = { calorie_goal: c, protein_goal: p }; msg('gMsg', '✓ Goals saved'); drawToday(); drawCalChart()
+}
+
+// ---------- anxiety ----------
+const TAGS = ['school', 'sleep', 'social', 'food', 'body', 'money', 'future', 'family', 'faith', 'no reason']
+const anxColor = n => n <= 3 ? '#22c55e' : n <= 6 ? '#f59e0b' : '#ef4444'
+for (let n = 1; n <= 10; n++) {
+  $('scale').append(el('button', { 'data-n': n, onclick: () => {
+    level = n
+    document.querySelectorAll('#scale button').forEach(b => {
+      const on = Number(b.dataset.n) === n
+      b.classList.toggle('on', on); b.style.background = on ? anxColor(n) : ''
+    })
+    $('aSave').disabled = false
+  } }, String(n)))
+}
+for (const t of TAGS) {
+  const c = el('button', { class: 'chip' }, t)
+  c.onclick = () => { tags.has(t) ? tags.delete(t) : tags.add(t); c.classList.toggle('on') }
+  $('tagChips').append(c)
+}
+$('aSave').onclick = async () => {
+  if (!level) return
+  $('aSave').disabled = true
+  const { error } = await db.from('anxiety_logs').insert({ user_id: user.id, day, level, tags: [...tags], note: $('aNote').value.trim() || null })
+  if (error) { $('aSave').disabled = false; return fail('aMsg', error) }
+  $('support').style.display = level >= 8 ? 'block' : 'none'
+  msg('aMsg', '✓ Check-in saved')
+  level = 0; tags.clear(); $('aNote').value = ''
+  document.querySelectorAll('#scale button').forEach(b => { b.classList.remove('on'); b.style.background = '' })
+  document.querySelectorAll('#tagChips .chip').forEach(c => c.classList.remove('on'))
+  loadDay()
+}
+function drawAnx() {
+  const ul = $('anxList'); ul.replaceChildren()
+  if (!anx.length) ul.append(el('li', { class: 'empty' }, 'No check-ins for this day.'))
+  for (const a of anx) {
+    ul.append(el('li', {},
+      el('b', { style: 'color:' + anxColor(a.level) + ';width:34px' }, a.level + '/10'),
+      el('span', { class: 'grow' }, [a.tags.join(', '), a.note].filter(Boolean).join(' · ')),
+      el('span', { class: 'meta' }, timeAz(a.created_at)),
+      el('button', { class: 'del', 'aria-label': 'Delete', onclick: async () => {
+        await db.from('anxiety_logs').delete().eq('id', a.id); loadDay()
+      } }, '×')))
+  }
+}
+
+// ---------- charts (plain SVG) ----------
+const NS = 'http://www.w3.org/2000/svg'
+function svg(tag, attrs = {}, text) {
+  const e = document.createElementNS(NS, tag)
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v)
+  if (text != null) e.textContent = text
+  return e
+}
+const W = 600, H = 300, PL = 58, PR = 10, PT = 16, PB = 36, FS = 19
+function frame(min, max, ticks) {
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}` })
+  const y = v => PT + (1 - (v - min) / (max - min || 1)) * (H - PT - PB)
+  for (const t of ticks) {
+    s.append(svg('line', { x1: PL, x2: W - PR, y1: y(t), y2: y(t), stroke: '#222' }))
+    s.append(svg('text', { x: PL - 6, y: y(t) + 6, fill: '#777', 'font-size': FS, 'text-anchor': 'end' }, String(t)))
+  }
+  return { s, y }
+}
+function niceTicks(min, max, n = 4) {
+  const step = Math.max(1, Math.ceil((max - min) / n))
+  const out = []; for (let v = Math.floor(min); v <= max + 0.001; v += step) out.push(v); return out
+}
+
+async function drawCalChart() {
+  const from = shift(azToday(), -13)
+  const { data } = await db.from('food_logs').select('day, calories').gte('day', from)
+  const sums = {}; for (const r of data || []) sums[r.day] = (sums[r.day] || 0) + r.calories
+  const days = Array.from({ length: 14 }, (_, i) => shift(from, i))
+  const g = settings.calorie_goal
+  const max = Math.max(g * 1.2, ...days.map(d => sums[d] || 0))
+  const ticks = []; for (let v = 0; v <= max; v += 1000) ticks.push(v)
+  const { s, y } = frame(0, max, ticks)
+  const bw = (W - PL - PR) / days.length
+  days.forEach((d, i) => {
+    const v = sums[d] || 0, x = PL + i * bw + bw * 0.15
+    if (v) s.append(svg('rect', { x, y: y(v), width: bw * 0.7, height: y(0) - y(v), rx: 3, fill: v >= g ? '#22c55e' : '#6366f1', opacity: d === day ? 1 : 0.75 }))
+    if (i % 3 === 1) s.append(svg('text', { x: x + bw * 0.35, y: H - 8, fill: '#777', 'font-size': FS, 'text-anchor': 'middle' }, pretty(d).split(' ')[1]))
+  })
+  s.append(svg('line', { x1: PL, x2: W - PR, y1: y(g), y2: y(g), stroke: '#22c55e', 'stroke-dasharray': '5 4' }))
+  s.append(svg('text', { x: W - PR, y: y(g) - 5, fill: '#22c55e', 'font-size': FS, 'text-anchor': 'end' }, 'goal ' + g))
+  const hit = days.filter(d => (sums[d] || 0) >= g).length
+  $('calChart').replaceChildren(s, el('p', { class: 'hint', style: 'margin-top:6px' }, `Goal hit ${hit} of 14 days. Green bars hit the goal.`))
+}
+
+async function drawAnxChart() {
+  const from = shift(azToday(), -29)
+  const { data } = await db.from('anxiety_logs').select('day, level').gte('day', from)
+  const by = {}; for (const r of data || []) (by[r.day] ||= []).push(r.level)
+  const days = Array.from({ length: 30 }, (_, i) => shift(from, i))
+  const pts = days.map((d, i) => by[d] ? { i, v: by[d].reduce((a, b) => a + b, 0) / by[d].length } : null).filter(Boolean)
+  const { s, y } = frame(1, 10, [1, 4, 7, 10])
+  const x = i => PL + i * (W - PL - PR) / 29
+  if (pts.length > 1) s.append(svg('polyline', { points: pts.map(p => `${x(p.i)},${y(p.v)}`).join(' '), fill: 'none', stroke: '#555', 'stroke-width': 2 }))
+  for (const p of pts) s.append(svg('circle', { cx: x(p.i), cy: y(p.v), r: 6, fill: anxColor(Math.round(p.v)) }))
+  ;[0, 15, 29].forEach(i => s.append(svg('text', { x: x(i), y: H - 8, fill: '#777', 'font-size': FS, 'text-anchor': i === 0 ? 'start' : i === 29 ? 'end' : 'middle' }, pretty(days[i]))))
+  const avg = pts.length ? (pts.reduce((a, p) => a + p.v, 0) / pts.length).toFixed(1) : null
+  $('anxChart').replaceChildren(s, el('p', { class: 'hint', style: 'margin-top:6px' },
+    pts.length ? `${pts.length} days checked in. 30-day average ${avg} / 10.` : 'Check in a few days and your pattern shows up here.'))
+}
+
+// ---------- weight ----------
+async function saveWeight(inputId, msgId) {
+  const lbs = Math.round(parseFloat($(inputId).value) * 10) / 10
+  if (!(lbs >= 50 && lbs <= 600)) return msg(msgId, 'Enter your weight in lbs, like 127.4', false)
+  const { error } = await db.from('weigh_ins').upsert({ user_id: user.id, day, lbs, source: 'app', created_at: new Date().toISOString() }, { onConflict: 'user_id,day' })
+  if (error) return fail(msgId, error)
+  $(inputId).value = ''; msg(msgId, `✓ ${lbs.toFixed(1)} lbs saved for ${dayName(day).toLowerCase()}`)
+  await loadWeights(); drawToday()
+}
+$('wBtn').onclick = () => saveWeight('wIn', 'wMsg')
+$('tWeightBtn').onclick = () => saveWeight('tWeightIn', 'tWeightMsg')
+$('wIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('wBtn').click() })
+$('tWeightIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('tWeightBtn').click() })
+document.querySelectorAll('#wRange button').forEach(b => b.onclick = () => {
+  wDays = Number(b.dataset.d)
+  document.querySelectorAll('#wRange button').forEach(x => x.classList.toggle('on', x === b))
+  drawWeight()
+})
+
+function drawWeight() {
+  const ul = $('wList'); ul.replaceChildren()
+  const desc = [...weights].reverse()
+  if (!desc.length) ul.append(el('li', { class: 'empty' }, 'No weigh-ins yet.'))
+  desc.slice(0, 60).forEach((w, i) => {
+    const prev = desc[i + 1]
+    const diff = prev ? w.lbs - prev.lbs : null
+    ul.append(el('li', {},
+      el('span', { class: 'grow' }, dayName(w.day) === 'Today' ? 'Today' : pretty(w.day)),
+      el('span', { class: 'meta' }, diff == null ? '' : (diff > 0 ? '+' : '') + diff.toFixed(1)),
+      el('b', {}, w.lbs.toFixed(1)),
+      el('button', { class: 'del', 'aria-label': 'Delete', onclick: async () => {
+        if (!confirm('Delete the ' + pretty(w.day) + ' weigh-in?')) return
+        await db.from('weigh_ins').delete().eq('day', w.day); loadWeights(); drawToday()
+      } }, '×')))
+  })
+
+  const t = azToday(), from = shift(t, -(wDays - 1))
+  const pts = weights.filter(w => w.day >= from)
+  if (!pts.length) { $('wChart').replaceChildren(el('div', { class: 'empty' }, 'Log a few mornings and your graph shows up here.')); $('wLegend').textContent = ''; return }
+  const start = pts[0].day
+  const span = Math.max(1, Math.round((Date.parse(t) - Date.parse(start)) / 864e5))
+  const xi = d => Math.round((Date.parse(d) - Date.parse(start)) / 864e5)
+  const lo = Math.floor(Math.min(...pts.map(p => p.lbs)) - 1), hi = Math.ceil(Math.max(...pts.map(p => p.lbs)) + 1)
+  const { s, y } = frame(lo, hi, niceTicks(lo, hi, 4))
+  const x = d => PL + xi(d) / span * (W - PL - PR)
+  // 7-day rolling average: the real trend under daily water swings.
+  const avg = pts.map(p => {
+    const win = weights.filter(w => w.day <= p.day && w.day > shift(p.day, -7))
+    return { day: p.day, v: win.reduce((a, w) => a + w.lbs, 0) / win.length }
+  })
+  if (avg.length > 1) s.append(svg('polyline', { points: avg.map(a => `${x(a.day)},${y(a.v)}`).join(' '), fill: 'none', stroke: '#6366f1', 'stroke-width': 3, 'stroke-linejoin': 'round' }))
+  for (const p of pts) s.append(svg('circle', { cx: x(p.day), cy: y(p.lbs), r: 5, fill: '#888' }))
+  s.append(svg('text', { x: PL, y: H - 8, fill: '#777', 'font-size': FS }, pretty(start)))
+  s.append(svg('text', { x: W - PR, y: H - 8, fill: '#777', 'font-size': FS, 'text-anchor': 'end' }, pretty(t)))
+  $('wChart').replaceChildren(s)
+  const ch = pts.length > 1 ? pts[pts.length - 1].lbs - pts[0].lbs : 0
+  $('wLegend').textContent = `Gray dots are daily weigh-ins, the purple line is the 7-day average. ${pts.length} weigh-ins` +
+    (pts.length > 1 ? `, ${ch > 0 ? '+' : ''}${ch.toFixed(1)} lbs in this range.` : '.')
+}
+
+init()
+</script>
+</body>
+</html>
