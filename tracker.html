@@ -126,11 +126,32 @@
     .empty { color: var(--dim); font-size: 0.88rem; padding: 6px 0; }
 
     /* anxiety */
-    .scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-    .scale button { padding: 14px 0; background: rgba(255,255,255,0.06); border: 1px solid var(--edge); font-family: var(--num); font-size: 1.05rem; font-weight: 700; color: #ddd; border-radius: 14px; }
-    .scale button.on { color: #111; border-color: transparent; }
-    .scale-labels { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); margin-top: 8px; }
-    .support { background: linear-gradient(135deg, rgba(251,191,36,.12), rgba(251,113,133,.10)); border: 1px solid rgba(251,191,36,.25); border-radius: 16px; padding: 15px; font-size: 0.9rem; line-height: 1.6; color: #fde6b0; display: none; margin-top: 14px; }
+    .mood { text-align: center; padding: 22px 20px 20px; }
+    .mood-q { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; }
+    .mood-face { font-size: 4.2rem; line-height: 1; margin: 22px 0 10px; transition: transform .2s; }
+    .mood-face.pop { transform: scale(1.12); }
+    .mood-num { font-family: var(--num); font-size: 1.05rem; font-weight: 600; color: var(--muted); min-height: 1.4em; }
+    .mood-num b { font-size: 1.6rem; color: var(--text); margin-right: 6px; }
+    input[type=range] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 12px; padding: 0; border: none; border-radius: 99px;
+      background: linear-gradient(90deg, #34d399, #fbbf24 50%, #fb7185); margin: 22px 0 8px; opacity: .9;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 32px; height: 32px; border-radius: 50%; background: #fff;
+      box-shadow: 0 3px 12px rgba(0,0,0,.55); border: none;
+    }
+    input[type=range]::-moz-range-thumb { width: 32px; height: 32px; border-radius: 50%; background: #fff; border: none; }
+    .scale-labels { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
+    .linkbtn { background: none; padding: 6px 0; color: #b9b2ff; font-size: 0.88rem; font-weight: 600; margin-top: 14px; }
+    #more { margin-top: 16px; }
+    #more .chips { justify-content: center; }
+    .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+    .week button { background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--muted); font-size: 0.72rem; font-weight: 600; }
+    .week .dot { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-family: var(--num); font-size: 0.95rem; font-weight: 700; color: #111; }
+    .week .dot.none { border: 1.5px dashed rgba(255,255,255,0.15); color: transparent; }
+    .week button.sel { color: #fff; }
+    .week button.sel .dot { outline: 2px solid rgba(255,255,255,.7); outline-offset: 3px; }
+    .support { text-align: left; background: linear-gradient(135deg, rgba(251,191,36,.12), rgba(251,113,133,.10)); border: 1px solid rgba(251,191,36,.25); border-radius: 16px; padding: 15px; font-size: 0.9rem; line-height: 1.6; color: #fde6b0; display: none; margin-top: 14px; }
 
     /* weight */
     .wnow { font-family: var(--num); font-size: 2.6rem; font-weight: 700; letter-spacing: -0.03em; }
@@ -283,14 +304,18 @@
 
     <!-- ANXIETY -->
     <section class="view" id="v-anx">
-      <div class="card">
-        <div class="title">How anxious do you feel right now?</div>
-        <div class="scale" id="scale"></div>
-        <div class="scale-labels"><span>1 calm</span><span>10 overwhelmed</span></div>
-        <div class="hint" style="margin:18px 0 10px">What is it about? (optional)</div>
-        <div class="chips" id="tagChips"></div>
-        <textarea id="aNote" placeholder="Anything on your mind (optional)" style="margin-top:14px"></textarea>
-        <button id="aSave" class="violet" style="width:100%;margin-top:12px" disabled>Save check-in</button>
+      <div class="card mood">
+        <div class="mood-q">How are you feeling right now?</div>
+        <div class="mood-face" id="moodFace">🫥</div>
+        <div class="mood-num" id="moodNum">Slide to check in</div>
+        <input type="range" id="moodRange" min="1" max="10" step="1" value="5" aria-label="Anxiety level, 1 calm to 10 overwhelmed">
+        <div class="scale-labels"><span>Calm</span><span>Overwhelmed</span></div>
+        <button class="linkbtn" id="moreBtn">+ What is it about?</button>
+        <div id="more" style="display:none">
+          <div class="chips" id="tagChips" style="margin-top:4px"></div>
+          <textarea id="aNote" placeholder="Anything on your mind (optional)" style="margin-top:12px"></textarea>
+        </div>
+        <button id="aSave" class="violet" style="width:100%;margin-top:16px" disabled>Save check-in</button>
         <div id="aMsg" class="msg"></div>
         <div class="support" id="support">
           That is a heavy one. You do not have to carry it alone today. Text Jack, call Mom, or talk to Tyler.
@@ -299,12 +324,14 @@
         </div>
       </div>
       <div class="card">
-        <div class="title">Check-ins</div>
-        <ul class="list" id="anxList"></ul>
+        <div class="title">This week <small id="anxAvg"></small></div>
+        <div class="week" id="week"></div>
+        <button class="linkbtn" id="monthBtn" style="margin-top:14px">Show last 30 days</button>
+        <div id="anxChart" style="display:none;margin-top:10px"></div>
       </div>
       <div class="card">
-        <div class="title">Last 30 days</div>
-        <div id="anxChart"></div>
+        <div class="title">Check-ins <small id="anxDay"></small></div>
+        <ul class="list" id="anxList"></ul>
       </div>
     </section>
 
@@ -468,7 +495,7 @@ async function loadDay() {
   ])
   foods = f.data || []; anx = a.data || []
   drawFood(); drawAnx(); drawToday()
-  drawCalChart(); drawAnxChart()
+  drawCalChart(); drawAnxChart(); drawWeek()
 }
 $('prevDay').onclick = () => { day = shift(day, -1); loadDay() }
 $('nextDay').onclick = () => { if (day < azToday()) { day = shift(day, 1); loadDay() } }
@@ -647,43 +674,72 @@ $('estAdd').onclick = async () => {
 
 // ---------- anxiety ----------
 const TAGS = ['school', 'sleep', 'social', 'food', 'body', 'money', 'future', 'family', 'faith', 'no reason']
-for (let n = 1; n <= 10; n++) {
-  $('scale').append(el('button', { 'data-n': n, onclick: () => {
-    level = n
-    document.querySelectorAll('#scale button').forEach(b => {
-      const on = Number(b.dataset.n) === n
-      b.classList.toggle('on', on); b.style.background = on ? anxColor(n) : ''
-    })
-    $('aSave').disabled = false
-  } }, String(n)))
+const moodWord = n => n <= 2 ? 'Calm' : n <= 4 ? 'A little uneasy' : n <= 6 ? 'Anxious' : n <= 8 ? 'Very anxious' : 'Overwhelmed'
+function setMood(n) {
+  level = n
+  $('moodFace').textContent = anxFace(n)
+  $('moodFace').classList.add('pop'); setTimeout(() => $('moodFace').classList.remove('pop'), 180)
+  $('moodNum').replaceChildren(el('b', { style: 'color:' + anxColor(n) }, String(n)), moodWord(n))
+  $('aSave').disabled = false
 }
+$('moodRange').addEventListener('input', e => setMood(Number(e.target.value)))
+$('moreBtn').onclick = () => { $('more').style.display = 'block'; $('moreBtn').style.display = 'none' }
 for (const t of TAGS) {
   const c = el('button', { class: 'chip' }, t)
   c.onclick = () => { tags.has(t) ? tags.delete(t) : tags.add(t); c.classList.toggle('on') }
   $('tagChips').append(c)
 }
+function resetMood() {
+  level = 0; tags.clear(); $('aNote').value = ''; $('moodRange').value = 5
+  $('moodFace').textContent = '🫥'; $('moodNum').textContent = 'Slide to check in'; $('aSave').disabled = true
+  $('more').style.display = 'none'; $('moreBtn').style.display = ''
+  document.querySelectorAll('#tagChips .chip').forEach(c => c.classList.remove('on'))
+}
 $('aSave').onclick = async () => {
   if (!level) return
   $('aSave').disabled = true
+  const saved = level
   const { error } = await db.from('anxiety_logs').insert({ user_id: user.id, day, level, tags: [...tags], note: $('aNote').value.trim() || null })
   if (error) { $('aSave').disabled = false; return fail('aMsg', error) }
-  $('support').style.display = level >= 8 ? 'block' : 'none'
+  $('support').style.display = saved >= 8 ? 'block' : 'none'
   msg('aMsg', '✓ Check-in saved')
-  level = 0; tags.clear(); $('aNote').value = ''
-  document.querySelectorAll('#scale button').forEach(b => { b.classList.remove('on'); b.style.background = '' })
-  document.querySelectorAll('#tagChips .chip').forEach(c => c.classList.remove('on'))
-  loadDay()
+  resetMood(); loadDay()
+}
+$('monthBtn').onclick = () => {
+  const open = $('anxChart').style.display === 'none'
+  $('anxChart').style.display = open ? 'block' : 'none'
+  $('monthBtn').textContent = open ? 'Hide last 30 days' : 'Show last 30 days'
 }
 function drawAnx() {
+  $('anxDay').textContent = dayName(day)
   const ul = $('anxList'); ul.replaceChildren()
   if (!anx.length) ul.append(el('li', { class: 'empty' }, 'No check-ins for this day.'))
-  for (const a of anx) {
+  for (const a of [...anx].reverse()) {
+    const detail = [a.tags.join(', '), a.note].filter(Boolean).join(' · ')
     ul.append(el('li', {},
-      el('b', { style: 'color:' + anxColor(a.level) + ';min-width:56px;font-family:var(--num)' }, anxFace(a.level) + ' ' + a.level),
-      el('span', { class: 'grow' }, [a.tags.join(', '), a.note].filter(Boolean).join(' · ')),
+      el('span', { style: 'font-size:1.3rem' }, anxFace(a.level)),
+      el('span', { class: 'grow' },
+        el('b', { style: 'color:' + anxColor(a.level) + ';font-family:var(--num)' }, a.level + ' '),
+        el('span', { style: 'color:var(--muted)' }, detail || moodWord(a.level))),
       el('span', { class: 'meta' }, timeAz(a.created_at)),
-      el('button', { class: 'del', 'aria-label': 'Delete', onclick: async () => { await db.from('anxiety_logs').delete().eq('id', a.id); loadDay() } }, '×')))
+      el('button', { class: 'del', 'aria-label': 'Delete', onclick: async () => { if (!confirm('Delete this check-in?')) return; await db.from('anxiety_logs').delete().eq('id', a.id); loadDay() } }, '×')))
   }
+}
+async function drawWeek() {
+  const t = azToday(), from = shift(t, -6)
+  const { data } = await db.from('anxiety_logs').select('day, level').gte('day', shift(t, -29))
+  const by = {}; for (const r of data || []) (by[r.day] ||= []).push(r.level)
+  const avg = d => by[d] ? by[d].reduce((a, b) => a + b, 0) / by[d].length : null
+  const box = $('week'); box.replaceChildren()
+  for (let i = 0; i < 7; i++) {
+    const d = shift(from, i), v = avg(d)
+    const dot = el('div', { class: 'dot' + (v == null ? ' none' : '') }, v == null ? '' : String(Math.round(v)))
+    if (v != null) dot.style.background = anxColor(Math.round(v))
+    const letter = new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'narrow', timeZone: 'UTC' })
+    box.append(el('button', { class: d === day ? 'sel' : '', onclick: () => { day = d; loadDay() } }, dot, d === t ? 'Today' : letter))
+  }
+  const month = Object.keys(by)
+  $('anxAvg').textContent = month.length ? '30-day avg ' + (month.reduce((s, d) => s + avg(d), 0) / month.length).toFixed(1) : ''
 }
 
 // ---------- charts (plain SVG) ----------
@@ -745,7 +801,7 @@ async function drawAnxChart() {
   ;[0, 15, 29].forEach(i => s.append(svg('text', { x: x(i), y: H - 8, fill: AX, 'font-size': FS, 'text-anchor': i === 0 ? 'start' : i === 29 ? 'end' : 'middle' }, pretty(days[i]))))
   const avg = pts.length ? (pts.reduce((a, p) => a + p.v, 0) / pts.length).toFixed(1) : null
   $('anxChart').replaceChildren(s, el('p', { class: 'hint', style: 'margin-top:8px' },
-    pts.length ? `${pts.length} days checked in. Average ${avg} out of 10.` : 'Check in a few days and your pattern shows up here.'))
+    pts.length ? `${pts.length} of the last 30 days checked in.` : 'Check in a few days and your pattern shows up here.'))
 }
 
 // ---------- weight ----------
