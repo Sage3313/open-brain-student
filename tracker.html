@@ -53,6 +53,7 @@
     .hint { color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
     .msg { font-size: 0.84rem; min-height: 18px; margin-top: 8px; }
     .msg.ok { color: var(--good); } .msg.err { color: var(--bad); }
+    .msg:empty { min-height: 0; margin: 0; }
 
     input, textarea {
       width: 100%; background: rgba(0,0,0,0.35); border: 1px solid var(--edge); border-radius: 14px;
@@ -233,7 +234,7 @@
       <div class="hello" id="hello">Hey Sage</div>
       <div class="sub" id="todayText"></div>
     </div>
-    <a class="iconbtn" href="./" title="Open Brain">🧠</a>
+    <div class="row" style="gap:8px"><a class="iconbtn" href="invest.html" title="Invest">📈</a><a class="iconbtn" href="./" title="Open Brain">🧠</a></div>
   </header>
 
   <div class="card install" id="installHint">
@@ -383,65 +384,6 @@
       </div>
     </section>
 
-    <!-- MONEY -->
-    <section class="view" id="v-money">
-      <div class="card pf-hero">
-        <div class="hint">Portfolio value</div>
-        <div class="pf-total" id="pfTotal">$0.00</div>
-        <div class="pf-line" id="pfDay"></div>
-        <div class="pf-line" id="pfGain"></div>
-        <div class="row" style="justify-content:space-between;margin-top:12px">
-          <span class="hint" id="pfStatus"></span>
-          <button class="ghost small" id="pfRefresh">↻ Refresh</button>
-        </div>
-      </div>
-
-      <div class="card" id="pfKey" style="display:none">
-        <div class="title">Live stock prices are off</div>
-        <p class="hint">Stocks and ETFs need a free Finnhub key, which Claude can set up with you in 2 minutes. Crypto and cash already work.</p>
-      </div>
-
-      <div class="card">
-        <div class="title">Value over time
-          <span class="seg" id="pfRange" style="margin:0"><button class="on" data-d="30">1M</button><button data-d="90">3M</button><button data-d="36500">All</button></span>
-        </div>
-        <div id="pfChart"></div>
-      </div>
-
-      <div class="card">
-        <div class="title">Holdings <button class="ghost small" id="hNew">＋ Add</button></div>
-        <div id="hForm" style="display:none;margin-bottom:14px">
-          <div class="seg" id="hKind">
-            <button class="on" data-k="stock">Stock</button><button data-k="etf">ETF</button><button data-k="crypto">Crypto</button><button data-k="cash">Cash</button>
-          </div>
-          <input id="hSym" type="text" placeholder="Ticker, e.g. VOO" autocapitalize="characters" autocomplete="off" style="margin-bottom:8px">
-          <div class="row">
-            <input id="hShares" type="number" inputmode="decimal" step="any" placeholder="Shares">
-            <input id="hCost" type="number" inputmode="decimal" step="any" placeholder="Avg cost $">
-          </div>
-          <div class="row" style="margin-top:10px">
-            <button class="violet" id="hSave" style="flex:1">Save</button>
-            <button class="ghost" id="hDel" style="display:none">Delete</button>
-            <button class="ghost" id="hCancel">Cancel</button>
-          </div>
-          <p class="hint" style="margin-top:8px">Find shares and average cost in Robinhood: tap the stock, then scroll to "Your position".</p>
-          <div id="hMsg" class="msg"></div>
-        </div>
-        <div class="alloc" id="alloc"></div>
-        <ul class="list" id="hList"></ul>
-        <p class="hint" id="pfNote" style="margin-top:6px"></p>
-      </div>
-
-      <div class="card">
-        <div class="title">Ideas journal</div>
-        <input id="iSym" type="text" placeholder="Ticker (optional)" autocapitalize="characters" autocomplete="off" style="margin-bottom:8px">
-        <textarea id="iThesis" placeholder="What is the idea, and why? What would prove you wrong?"></textarea>
-        <button class="violet" id="iSave" style="width:100%;margin-top:10px">Save idea</button>
-        <div id="iMsg" class="msg"></div>
-        <ul class="list" id="iList" style="margin-top:6px"></ul>
-      </div>
-      <p class="hint" style="text-align:center;margin:4px 0 10px">For tracking and learning, not investment advice. Prices can be delayed.</p>
-    </section>
   </div>
 </div>
 
@@ -450,7 +392,6 @@
   <button data-v="food"><span>🍽️</span>Food</button>
   <button data-v="anx"><span>🫶</span>Mind</button>
   <button data-v="weight"><span>⚖️</span>Weight</button>
-  <button data-v="money"><span>📈</span>Money</button>
 </nav>
 
 <!-- photo estimate sheet -->
@@ -586,8 +527,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && us
 
 // ---------- tabs ----------
 function go(v) {
-  document.querySelector('.daybar').style.display = v === 'money' ? 'none' : ''
-  if (v === 'money' && !moneyLoaded) loadMoney()
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.v === v))
   document.querySelectorAll('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v))
   scrollTo({ top: 0 })
@@ -955,189 +894,6 @@ function niceTicks(min, max) {
   const out = []; for (let v = min; v <= max; v += step) out.push(v); return out
 }
 
-// ---------- money ----------
-let pf = null, holdings = [], ideas = [], snaps = [], pfDays = 30, editSym = null, hKind = 'stock', ideaQ = {}, moneyLoaded = false
-const usd = (n, d = 2) => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
-const pctTxt = n => n == null ? '' : (n > 0 ? '+' : '') + n.toFixed(2) + '%'
-const upDown = n => !n ? 'var(--muted)' : n > 0 ? 'var(--good)' : 'var(--bad)'
-const COINS = ['BTC', 'ETH', 'SOL', 'DOGE', 'ADA', 'XRP', 'LTC', 'AVAX', 'SHIB', 'LINK', 'DOT', 'MATIC', 'BCH', 'XLM', 'UNI']
-const isCoin = s => /-USD$/i.test(s) || COINS.includes(s.toUpperCase())
-const PAL = ['#ff8a4c', '#4cc9f0', '#8b7cff', '#34d399', '#fbbf24', '#fb7185', '#a3e635', '#f472b6', '#60a5fa', '#c084fc']
-async function fnError(error) { let m = error.message; try { const j = await error.context.json(); if (j.error) m = j.error } catch {} return m }
-
-async function loadMoney() {
-  moneyLoaded = true
-  $('pfStatus').textContent = 'Updating prices...'
-  const [h, i, sn] = await Promise.all([
-    db.from('holdings').select('*').order('symbol'),
-    db.from('invest_ideas').select('*').order('created_at', { ascending: false }).limit(50),
-    db.from('portfolio_snapshots').select('day, value, cost').order('day'),
-  ])
-  holdings = h.data || []; ideas = i.data || []
-  snaps = (sn.data || []).map(r => ({ day: r.day, value: Number(r.value), cost: Number(r.cost) }))
-  const { data, error } = await db.functions.invoke('portfolio', { body: {} })
-  if (error) { pf = null; $('pfStatus').textContent = 'Prices failed: ' + await fnError(error) }
-  else { pf = data; $('pfStatus').textContent = 'Updated ' + timeAz(new Date().toISOString()) }
-  drawMoney(); drawIdeas(); loadIdeaQuotes()
-}
-$('pfRefresh').onclick = loadMoney
-
-function drawMoney() {
-  const p = pf
-  $('pfTotal').textContent = p ? usd(p.total) : '$0.00'
-  $('pfDay').replaceChildren(); $('pfGain').replaceChildren()
-  if (p && p.positions.length) {
-    $('pfDay').append(el('b', { style: 'color:' + upDown(p.dayChange) }, (p.dayChange >= 0 ? '+' : '') + usd(p.dayChange) + ' (' + pctTxt(p.dayPct) + ')'), el('span', {}, ' today'))
-    $('pfGain').append(el('b', { style: 'color:' + upDown(p.gain) }, (p.gain >= 0 ? '+' : '') + usd(p.gain) + ' (' + pctTxt(p.gainPct) + ')'), el('span', {}, ' all time'))
-  }
-  const needsKey = p && !p.pricesReady && holdings.some(h => h.kind === 'stock' || h.kind === 'etf')
-  $('pfKey').style.display = needsKey ? 'block' : 'none'
-
-  const pos = p ? p.positions : holdings.map(h => ({ symbol: h.symbol, kind: h.kind, shares: Number(h.shares), avgCost: Number(h.avg_cost), value: null, weight: null }))
-  const alloc = $('alloc'); alloc.replaceChildren()
-  const ul = $('hList'); ul.replaceChildren()
-  if (!pos.length) ul.append(el('li', { class: 'empty' }, 'Add your first holding to see your portfolio.'))
-  pos.forEach((x, i) => {
-    const color = PAL[i % PAL.length]
-    if (x.weight) alloc.append(el('div', { style: `width:${x.weight}%;background:${color}`, title: x.symbol }))
-    const right = x.value == null
-      ? el('div', { class: 'hval' }, el('span', { style: 'color:var(--dim);font-weight:500' }, 'no price'))
-      : el('div', { class: 'hval' }, usd(x.value), el('small', { style: 'color:' + upDown(x.gain) }, x.kind === 'cash' ? (x.weight || 0).toFixed(1) + '%' : pctTxt(x.gainPct) + ' · ' + (x.weight || 0).toFixed(1) + '%'))
-    const sub = x.kind === 'cash' ? 'Cash' : `${+x.shares.toFixed(6)} ${x.kind === 'crypto' ? 'coins' : 'shares'} @ ${usd(x.avgCost)}` + (x.name ? ' · ' + x.name : '')
-    ul.append(el('li', { onclick: () => openHolding(x.symbol) },
-      el('span', { class: 'sw', style: 'background:' + color }),
-      el('span', { class: 'grow' }, el('span', { class: 'hsym' }, x.kind === 'cash' ? 'Cash' : x.symbol), el('span', { class: 'hname' }, sub)),
-      right))
-  })
-  const top = pos.filter(x => x.kind !== 'cash' && x.weight).sort((a, b) => b.weight - a.weight)[0]
-  const notes = []
-  if (top && top.weight >= 40 && pos.length > 1) notes.push(`${top.symbol} is ${top.weight.toFixed(0)}% of your portfolio, so it drives most of your ups and downs.`)
-  if (p && p.missing.length && !needsKey) notes.push('No price for: ' + p.missing.join(', '))
-  $('pfNote').textContent = notes.join(' ')
-  drawPfChart()
-}
-
-document.querySelectorAll('#pfRange button').forEach(b => b.onclick = () => {
-  pfDays = Number(b.dataset.d)
-  document.querySelectorAll('#pfRange button').forEach(x => x.classList.toggle('on', x === b))
-  drawPfChart()
-})
-function drawPfChart() {
-  const from = shift(azToday(), -pfDays)
-  const pts = snaps.filter(s => s.day >= from)
-  if (pts.length < 2) {
-    $('pfChart').replaceChildren(el('p', { class: 'hint' }, 'Your total value is saved every weekday after the market closes. The chart fills in after a couple of days.'))
-    return
-  }
-  const vals = pts.flatMap(p => [p.value, p.cost])
-  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.1 || hi * 0.05 || 1; lo = Math.max(0, lo - pad); hi += pad
-  const step = (hi - lo) / 3
-  const money = v => v >= 1000 ? '$' + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + 'k' : '$' + Math.round(v)
-  const { s, y } = frame(lo, hi, [lo, lo + step, lo + 2 * step, hi].map(v => Math.round(v)), money)
-  grad(s, 'pfArea', 'rgba(52,211,153,0.3)', 'rgba(52,211,153,0)')
-  const x = i => PL + 8 + i * (W - PL - PR - 16) / (pts.length - 1)
-  const line = pts.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')
-  const up = pts[pts.length - 1].value >= pts[0].value
-  s.append(svg('polygon', { points: `${x(0)},${y(lo)} ${line} ${x(pts.length - 1)},${y(lo)}`, fill: up ? 'url(#pfArea)' : 'rgba(251,113,133,0.12)' }))
-  s.append(svg('polyline', { points: pts.map((p, i) => `${x(i)},${y(p.cost)}`).join(' '), fill: 'none', stroke: 'rgba(255,255,255,0.3)', 'stroke-width': 2, 'stroke-dasharray': '6 6' }))
-  s.append(svg('polyline', { points: line, fill: 'none', stroke: up ? '#34d399' : '#fb7185', 'stroke-width': 4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }))
-  s.append(svg('text', { x: PL + 8, y: H - 8, fill: AX, 'font-size': FS }, pretty(pts[0].day)))
-  s.append(svg('text', { x: W - PR, y: H - 8, fill: AX, 'font-size': FS, 'text-anchor': 'end' }, pretty(pts[pts.length - 1].day)))
-  $('pfChart').replaceChildren(s, el('p', { class: 'hint', style: 'margin-top:8px' }, 'Solid line is your value, dashed line is what you put in.'))
-}
-
-// holdings form
-function setKind(k) {
-  hKind = k
-  document.querySelectorAll('#hKind button').forEach(b => b.classList.toggle('on', b.dataset.k === k))
-  const cash = k === 'cash'
-  $('hSym').style.display = cash ? 'none' : ''
-  $('hCost').style.display = cash ? 'none' : ''
-  $('hShares').placeholder = cash ? 'Cash amount $' : k === 'crypto' ? 'Coins' : 'Shares'
-  $('hSym').placeholder = k === 'crypto' ? 'Coin, e.g. BTC' : k === 'etf' ? 'Ticker, e.g. VOO' : 'Ticker, e.g. AAPL'
-}
-document.querySelectorAll('#hKind button').forEach(b => b.onclick = () => setKind(b.dataset.k))
-function openHolding(sym) {
-  const h = sym ? holdings.find(x => x.symbol === sym) : null
-  editSym = h ? h.symbol : null
-  setKind(h ? h.kind : 'stock')
-  $('hSym').value = h && h.kind !== 'cash' ? h.symbol : ''
-  $('hShares').value = h ? +Number(h.shares) : ''
-  $('hCost').value = h && h.kind !== 'cash' ? +Number(h.avg_cost) : ''
-  $('hDel').style.display = h ? '' : 'none'
-  $('hForm').style.display = 'block'; $('hMsg').textContent = ''
-  $('hForm').scrollIntoView({ behavior: 'smooth', block: 'center' })
-}
-$('hNew').onclick = () => openHolding(null)
-$('hCancel').onclick = () => { $('hForm').style.display = 'none' }
-$('hSave').onclick = async () => {
-  const cash = hKind === 'cash'
-  const symbol = cash ? 'CASH' : $('hSym').value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '')
-  const shares = parseFloat($('hShares').value), avg = cash ? 1 : parseFloat($('hCost').value)
-  if (!symbol) return msg('hMsg', 'Enter a ticker.', false)
-  if (!(shares >= 0)) return msg('hMsg', cash ? 'Enter the cash amount.' : 'Enter how many you own.', false)
-  if (!(avg >= 0)) return msg('hMsg', 'Enter your average cost per share.', false)
-  const kind = !cash && hKind === 'stock' && isCoin(symbol) ? 'crypto' : hKind
-  if (editSym && editSym !== symbol) await db.from('holdings').delete().eq('symbol', editSym)
-  const { error } = await db.from('holdings').upsert({ user_id: user.id, symbol, kind, shares, avg_cost: avg, updated_at: new Date().toISOString() }, { onConflict: 'user_id,symbol' })
-  if (error) return fail('hMsg', error)
-  $('hForm').style.display = 'none'
-  loadMoney()
-}
-$('hDel').onclick = async () => {
-  if (!editSym || !confirm('Remove ' + editSym + ' from your holdings?')) return
-  await db.from('holdings').delete().eq('symbol', editSym)
-  $('hForm').style.display = 'none'; loadMoney()
-}
-
-// ideas journal
-const STATUSES = ['watching', 'bought', 'passed', 'sold']
-async function quotesFor(list) {
-  if (!list.length) return {}
-  const { data, error } = await db.functions.invoke('portfolio', { body: { quotes: list } })
-  return error ? {} : data
-}
-async function loadIdeaQuotes() {
-  const syms = [...new Set(ideas.filter(i => i.symbol && i.price_at).map(i => i.symbol))]
-  ideaQ = await quotesFor(syms.map(s => ({ symbol: s, kind: isCoin(s) ? 'crypto' : 'stock' })))
-  drawIdeas()
-}
-$('iSave').onclick = async () => {
-  const thesis = $('iThesis').value.trim()
-  const symbol = $('iSym').value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '') || null
-  if (!thesis) return msg('iMsg', 'Write the idea first.', false)
-  $('iSave').disabled = true
-  let price_at = null
-  if (symbol) { const q = await quotesFor([{ symbol, kind: isCoin(symbol) ? 'crypto' : 'stock' }]); price_at = q[symbol]?.price ?? null }
-  const { error } = await db.from('invest_ideas').insert({ user_id: user.id, symbol, thesis, price_at })
-  $('iSave').disabled = false
-  if (error) return fail('iMsg', error)
-  $('iThesis').value = ''; $('iSym').value = ''
-  msg('iMsg', '✓ Idea saved' + (symbol && price_at ? ` (${symbol} at ${usd(price_at)})` : ''))
-  const { data } = await db.from('invest_ideas').select('*').order('created_at', { ascending: false }).limit(50)
-  ideas = data || []; loadIdeaQuotes()
-}
-function drawIdeas() {
-  const ul = $('iList'); ul.replaceChildren()
-  if (!ideas.length) ul.append(el('li', { class: 'empty' }, 'Write down why before you buy. Later you can see if you were right.'))
-  for (const it of ideas) {
-    const pill = el('button', { class: 'pill ' + it.status, title: 'Tap to change status' }, it.status)
-    pill.onclick = async () => {
-      const next = STATUSES[(STATUSES.indexOf(it.status) + 1) % STATUSES.length]
-      await db.from('invest_ideas').update({ status: next, updated_at: new Date().toISOString() }).eq('id', it.id)
-      it.status = next; drawIdeas()
-    }
-    const now = it.symbol ? ideaQ[it.symbol]?.price : null
-    const since = it.price_at && now ? (now / it.price_at - 1) * 100 : null
-    ul.append(el('li', { class: 'idea' },
-      el('div', { class: 'top' },
-        it.symbol ? el('span', { class: 'hsym' }, it.symbol) : null, pill,
-        el('span', { class: 'meta', style: 'margin-left:auto' }, pretty(new Date(new Date(it.created_at).getTime() - 7 * 3600e3).toISOString().slice(0, 10))),
-        el('button', { class: 'del', 'aria-label': 'Delete', onclick: async () => { if (!confirm('Delete this idea?')) return; await db.from('invest_ideas').delete().eq('id', it.id); ideas = ideas.filter(x => x.id !== it.id); drawIdeas() } }, '×')),
-      el('div', { class: 'thesis' }, it.thesis),
-      it.price_at ? el('div', { class: 'meta', style: 'margin-top:6px' }, `${usd(Number(it.price_at))} when written` + (since == null ? '' : ` → ${usd(now)} now `), since == null ? null : el('b', { style: 'color:' + upDown(since) }, pctTxt(since))) : null))
-  }
-}
 
 init()
 </script>
